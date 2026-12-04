@@ -175,7 +175,7 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
       <div class="grid">
         <div><label for="dDate">Ngày xuất</label><input type="date" id="dDate"></div>
         <div><label for="dType">Hình thức xuất</label><select id="dType"><option value="vu">Xuất vô vú chuối</option><option value="ban">Xuất bán</option><option value="huy">Xuất hủy</option></select></div>
-        <div><label for="dCust">Khách mua / nơi nhận </label><input id="dCust" placeholder="VD: tên khách mua / xưởng vú chuối / lý do hủy" autocomplete="off"></div>
+        <div><label for="dCust">Khách mua / ghi chú</label><input id="dCust" placeholder="VD: tên khách mua / xưởng vú chuối / lý do hủy" autocomplete="off"></div>
         <div><label for="dCont">Biển số xe (không bắt buộc)</label><input id="dCont" placeholder="VD: 51C-123.45" autocomplete="off"></div>
         <div><label for="dPerson">Người phụ trách</label><input id="dPerson" list="dlPersons" placeholder="Họ tên" autocomplete="off"></div>
       </div>
@@ -259,11 +259,11 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
   <!-- TRUNG CHUYỂN -->
   <section class="tab" id="tab-trungchuyen">
     <div class="card edit-only" id="transferForm">
-      <h2>Điều chuyển hàng với Kho trung chuyển</h2>
+      <h2>Điều chuyển hàng / xuất hủy kiểm dịch</h2>
       <div class="grid">
         <div><label for="tDate">Ngày điều chuyển</label><input type="date" id="tDate"></div>
         <div><label for="tDir">Chiều điều chuyển</label>
-          <select id="tDir"><option value="in">Kho đóng → Kho trung chuyển</option><option value="out">Kho trung chuyển → Kho đóng</option></select></div>
+          <select id="tDir"><option value="in">Kho đóng → Kho trung chuyển</option><option value="out">Kho trung chuyển → Kho đóng</option><option value="ao">Kho đóng → Ao Sen (hàng nội địa)</option><option value="huy">Kho trung chuyển → Xuất hủy kiểm dịch (Hồng Kông, Hàn Quốc)</option></select></div>
         <div><label for="tWh" id="tWhLabel">Kho đóng (nơi lấy hàng)</label><select id="tWh"></select></div>
         <div><label for="tCont">Số cont</label><input id="tCont" placeholder="VD: MSKU1234567" autocomplete="off"></div>
         <div><label for="tPerson">Người thực hiện</label><input id="tPerson" list="dlPersons" autocomplete="off"></div>
@@ -274,6 +274,11 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
       <div id="tPreview"></div>
       <div class="row" style="margin-top:14px"><button class="btn" id="tSave" type="button">Lưu điều chuyển</button></div>
       <div class="msg" id="tMsg" role="status"></div>
+    </div>
+    <div class="card">
+      <h2>Hàng nội địa chuyển về Ao Sen</h2>
+      <p class="muted" style="margin-top:0">Hàng chuyển về Ao Sen được cộng vào Tồn kho nội địa (kho Ao Sen) và dùng để tạo phiếu xuất nội địa.</p>
+      <div class="scroll"><table id="aoHist"></table></div>
     </div>
     <div class="card">
       <h2>Tồn hiện tại tại Kho trung chuyển</h2>
@@ -401,13 +406,13 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
 (function(){
 "use strict";
 var KEY="so-kho-xuat-v1",VER=4;
-var TRANSIT="Kho trung chuyển";
+var TRANSIT="Kho trung chuyển",AOSEN="Ao Sen",DISPOSE="Hủy kiểm dịch",QMARKETS=["Hồng Kông","Hàn Quốc"];
 var MARKETS=["Trung Quốc","Nhật Bản","Hồng Kông","Hàn Quốc"];
 var GR=["A","B"];
 var DOMESTIC="Nội địa",ALLMK=MARKETS.concat([DOMESTIC]);
 /* ===== KẾT NỐI SUPABASE: dán 2 giá trị lấy ở Supabase > Project Settings > API (xem README) ===== */
-var SUPABASE_URL="https://cuudwtsasxgbufbarfcg.supabase.co";
-var SUPABASE_ANON_KEY="sb_publishable_F5yilIb3vN0jsl2eQpIvlw_ZAnJ4emP";
+var SUPABASE_URL="";
+var SUPABASE_ANON_KEY="";
 var CLOUD=!!(SUPABASE_URL&&SUPABASE_ANON_KEY);
 var canEdit=true,sb=null,me=null,myRole="admin",remoteVer=0,saving=false,dirty=false,lastClean=0;
 var $=function(s){return document.querySelector(s)};
@@ -473,7 +478,7 @@ function byPack(a,b){return a.lot.packDate<b.lot.packDate?-1:a.lot.packDate>b.lo
 function posList(){
   var m=positions(),lm=lotMap(),out=[];
   Object.keys(m).forEach(function(k){
-    var q=m[k];if(q<=0)return;var i=k.indexOf("|"),lot=lm[k.slice(0,i)];if(!lot)return;
+    var q=m[k];if(q<=0)return;var i=k.indexOf("|"),lot=lm[k.slice(0,i)];if(!lot||k.slice(i+1)===DISPOSE)return;
     out.push({lotId:lot.id,loc:k.slice(i+1),q:q,lot:lot});
   });
   return out.sort(byPack);
@@ -538,7 +543,7 @@ function transitMoves(){
   var rows=[];
   S.transfers.forEach(function(t){t.parts.forEach(function(p,i){
     if(t.to===TRANSIT)rows.push({date:t.date,dir:1,qty:p.qty,item:p.item,grade:p.grade,packDate:p.packDate,origin:p.origin,what:"Nhập từ "+t.from,ref:t.id,cont:t.cont||"",tid:t.id,first:i===0,seq:t.seq});
-    else if(t.from===TRANSIT)rows.push({date:t.date,dir:-1,qty:p.qty,item:p.item,grade:p.grade,packDate:p.packDate,origin:p.origin,what:"Trả về "+t.to,ref:t.id,cont:t.cont||"",tid:t.id,first:i===0,seq:t.seq});
+    else if(t.from===TRANSIT)rows.push({date:t.date,dir:-1,qty:p.qty,item:p.item,grade:p.grade,packDate:p.packDate,origin:p.origin,what:t.to===DISPOSE?"Xuất hủy kiểm dịch":"Trả về "+t.to,ref:t.id,cont:t.cont||"",tid:t.id,first:i===0,seq:t.seq});
   })});
   S.exports.forEach(function(e){e.lines.forEach(function(l){l.parts.forEach(function(p){
     if(p.loc===TRANSIT)rows.push({date:e.date,dir:-1,qty:p.qty,item:p.item,grade:p.grade,packDate:p.packDate,origin:p.origin,what:"Xuất theo phiếu "+e.id,ref:e.id,cont:e.cont||"",tid:"",first:false,seq:e.seq});
@@ -552,7 +557,7 @@ function transitStats(from,to){
 }
 function cleanup(){
   var m=positions(),rem={};
-  Object.keys(m).forEach(function(k){if(m[k]>0){var id=k.slice(0,k.indexOf("|"));rem[id]=(rem[id]||0)+m[k]}});
+  Object.keys(m).forEach(function(k){if(m[k]>0&&k.slice(k.indexOf("|")+1)!==DISPOSE){var id=k.slice(0,k.indexOf("|"));rem[id]=(rem[id]||0)+m[k]}});
   var byDate={};
   S.lots.forEach(function(l){var d=byDate[l.packDate]||(byDate[l.packDate]={all:true,ids:[]});d.ids.push(l.id);if(rem[l.id]>0)d.all=false});
   var del={},n=0;
@@ -658,7 +663,7 @@ function fillSelect(sel,html){var v=sel.value;sel.innerHTML=html;sel.value=v}
 function renderLists(){
   $("#dlItems").innerHTML=allCodes().map(function(c){return'<option value="'+esc(c)+'">'+esc(nameOf(c))+"</option>"}).join("");
   $("#dlNames").innerHTML=namesIn("").map(function(n){return'<option value="'+esc(n)+'">'}).join("");
-  $("#dlWh").innerHTML=allWhs().map(function(w){return'<option value="'+esc(w)+'">'}).join("");
+  $("#dlWh").innerHTML=khoDong().map(function(w){return'<option value="'+esc(w)+'">'}).join("");
   var ps={};S.exports.forEach(function(e){if(e.person)ps[e.person]=1});S.transfers.forEach(function(t){if(t.person)ps[t.person]=1});
   $("#dlPersons").innerHTML=Object.keys(ps).sort().map(function(w){return'<option value="'+esc(w)+'">'}).join("");
 }
@@ -681,7 +686,7 @@ function resetLinesForMarket(c){
   });
 }
 function renderLines(c){
-  var mk=mkOf(c),needMk=c==="x"&&!mk,names=needMk?[]:namesIn(mk),whs=allWhs(),dc=' data-c="'+c+'"',canAB=c==="x"&&mk===MARKETS[0];
+  var mk=mkOf(c),needMk=c==="x"&&!mk,names=needMk?[]:namesIn(mk),whs=c==="d"?allWhs().concat([AOSEN]):allWhs(),dc=' data-c="'+c+'"',canAB=c==="x"&&mk===MARKETS[0];
   $("#"+c+"Lines").innerHTML=DR[c].map(function(l,i){
     var nameOpts=(needMk?'<option value="">Chọn thị trường trước</option>':'<option value="">Chọn tên hàng</option>')+
       names.map(function(n){return'<option value="'+esc(n)+'"'+(n===l.name?" selected":"")+">"+esc(n)+"</option>"}).join("");
@@ -770,6 +775,7 @@ function saveLot(){
   if(!known&&!name)return say("#nMsg","Mã hàng mới: nhập tên hàng (chỉ cần nhập một lần).","err");
   if(!known&&!market)return say("#nMsg","Mã hàng mới: chọn thị trường (hoặc Nội địa).","err");
   if(!o.wh)return say("#nMsg","Nhập kho đóng hàng.","err");
+  if(o.wh===TRANSIT||o.wh===AOSEN)return say("#nMsg","Không nhập kho trực tiếp vào "+o.wh+". Hãy nhập vào kho đóng rồi điều chuyển ở tab Trung chuyển.","err");
   if(!o.packDate)return say("#nMsg","Chọn ngày đóng gói.","err");
   if(!o.dateIn)return say("#nMsg","Chọn ngày nhập kho.","err");
   if(!(o.qty>0))return say("#nMsg","Số lượng phải lớn hơn 0.","err");
@@ -860,11 +866,16 @@ function addWh(){
 /* ---------- TRUNG CHUYỂN ---------- */
 function renderTransferForm(){
   fillSelect($("#tWh"),'<option value="">Chọn kho đóng</option>'+khoDong().map(function(w){return'<option value="'+esc(w)+'">'+esc(w)+"</option>"}).join(""));
-  $("#tWhLabel").textContent=$("#tDir").value==="in"?"Kho đóng (nơi lấy hàng)":"Kho đóng (nơi nhận lại hàng)";
+  var dr=$("#tDir").value;$("#tWhLabel").textContent=dr==="out"?"Kho đóng (nơi nhận lại hàng)":"Kho đóng (nơi lấy hàng)";$("#tWh").parentNode.hidden=dr==="huy";
   renderTLines();
 }
+function tCodes(){var d=$("#tDir").value,all=allCodes();
+  if(d==="ao")return all.filter(function(c){return marketOf(c)===DOMESTIC});
+  if(d==="huy")return all.filter(function(c){return QMARKETS.indexOf(marketOf(c))>=0});
+  return all}
+function locName(w){return w===DISPOSE?"Xuất hủy kiểm dịch":w}
 function renderTLines(){
-  var codes=allCodes();
+  var codes=tCodes();
   $("#tLines").innerHTML=TL.map(function(l,i){
     var opts='<option value="">Chọn mã hàng</option>'+codes.map(function(c){return'<option value="'+esc(c)+'"'+(c===l.code?" selected":"")+">"+esc(nameOf(c))+" - "+esc(c)+"</option>"}).join("");
     var g=[["A","Loại A"],["B","Loại B"],["AB","Loại A + B"]].map(function(x){return'<option value="'+x[0]+'"'+(x[0]===l.grade?" selected":"")+">"+x[1]+"</option>"}).join("");
@@ -875,10 +886,10 @@ function renderTLines(){
   }).join("");
 }
 function transferPlan(){
-  var wh=$("#tWh").value,dir=$("#tDir").value;
-  var ls=TL.map(function(l){return{code:l.code,grade:l.grade,qty:Math.floor(+l.qty)}}).filter(function(l){return l.code&&l.qty>0});
+  var dir=$("#tDir").value,wh=dir==="huy"?TRANSIT:$("#tWh").value,ok=tCodes();
+  var ls=TL.map(function(l){return{code:l.code,grade:l.grade,qty:Math.floor(+l.qty)}}).filter(function(l){return l.code&&l.qty>0&&ok.indexOf(l.code)>=0});
   if(!wh||!ls.length)return null;
-  var from=dir==="in"?wh:TRANSIT,to=dir==="in"?TRANSIT:wh;
+  var from=dir==="in"||dir==="ao"?wh:TRANSIT,to=dir==="in"?TRANSIT:dir==="ao"?AOSEN:dir==="huy"?DISPOSE:wh;
   return{from:from,to:to,lines:ls,res:allocMoves(ls,from)};
 }
 function renderTPreview(){
@@ -886,7 +897,7 @@ function renderTPreview(){
   if(!p){box.innerHTML="";return null}
   box.innerHTML=p.lines.map(function(ln,i){
     var r=p.res[i],pill=r.short>0?'<span class="pill bad">'+esc(p.from)+" thiếu "+fmtN(r.short)+" (tối đa "+fmtN(r.avail)+")</span>":'<span class="pill ok">Đủ hàng</span>';
-    return'<div class="pv"><div class="row" style="justify-content:space-between"><div>Chuyển <strong>'+fmtN(ln.qty)+"</strong> "+esc(ln.code)+" từ <strong>"+esc(p.from)+"</strong> sang <strong>"+esc(p.to)+"</strong></div>"+pill+"</div>"+
+    return'<div class="pv"><div class="row" style="justify-content:space-between"><div>Chuyển <strong>'+fmtN(ln.qty)+"</strong> "+esc(ln.code)+" từ <strong>"+esc(p.from)+"</strong> sang <strong>"+esc(locName(p.to))+"</strong></div>"+pill+"</div>"+
       (r.parts.length?'<div class="scroll"><table><tr><th>Mã hàng</th><th>Ngày đóng gói</th><th>Kho đóng gói</th><th class="n">Số lượng</th></tr>'+partRows(r.parts)+"</table></div>":"")+"</div>";
   }).join("");
   return p;
@@ -895,7 +906,7 @@ function saveTransfer(){
   if(!needEdit())return;
   var date=$("#tDate").value,p=transferPlan();
   if(!date)return say("#tMsg","Chọn ngày điều chuyển.","err");
-  if(!p)return say("#tMsg","Chọn kho đóng, mã hàng và nhập số lượng.","err");
+  if(!p)return say("#tMsg",$("#tDir").value==="huy"?"Chọn mã hàng Hồng Kông / Hàn Quốc và nhập số lượng.":"Chọn kho đóng, mã hàng và nhập số lượng.","err");
   var sh=p.res.map(function(r,i){return{r:r,ln:p.lines[i]}}).filter(function(x){return x.r.short>0})[0];
   if(sh)return say("#tMsg",p.from+" không đủ "+sh.ln.code+": thiếu "+fmtN(sh.r.short)+" (chỉ có "+fmtN(sh.r.avail)+").","err");
   var parts=[],total=0;
@@ -903,7 +914,7 @@ function saveTransfer(){
   var seq=S.seqTr++,cont=$("#tCont").value.trim();
   S.transfers.push({id:"DC"+pad(seq),seq:seq,date:date,from:p.from,to:p.to,cont:cont,person:$("#tPerson").value.trim(),note:$("#tNote").value.trim(),parts:parts});
   persist();TL=[{code:"",grade:"A",qty:""}];$("#tNote").value="";$("#tCont").value="";
-  say("#tMsg","Đã lưu điều chuyển DC"+pad(seq)+": "+fmtN(total)+" từ "+p.from+" sang "+p.to+(cont?" (cont "+cont+")":"")+".","good");renderAll();
+  say("#tMsg","Đã lưu "+(p.to===DISPOSE?"xuất hủy kiểm dịch":"điều chuyển")+" DC"+pad(seq)+": "+fmtN(total)+" từ "+p.from+" sang "+locName(p.to)+(cont?" (cont "+cont+")":"")+".","good");renderAll();
 }
 function sortPos(list){
   return list.slice().sort(function(a,b){
@@ -922,9 +933,17 @@ function groupedStockTable(list){
   });
   return h;
 }
+function renderAoSen(){
+  var rows=[];S.transfers.forEach(function(t){if(t.to===AOSEN)t.parts.forEach(function(p,i){rows.push({t:t,p:p,first:i===0})})});
+  rows.sort(function(a,b){return a.t.date<b.t.date?1:a.t.date>b.t.date?-1:b.t.seq-a.t.seq});
+  $("#aoHist").innerHTML=rows.length?"<tr><th>Ngày</th><th>Số phiếu</th><th>Từ kho</th><th>Số cont / xe</th><th>Mã hàng</th><th>Ngày đóng gói</th><th class='n'>Số lượng</th>"+(canEdit?"<th></th>":"")+"</tr>"+rows.map(function(r){
+    return"<tr><td>"+fmtD(r.t.date)+'</td><td class="mono">'+esc(r.t.id)+"</td><td>"+esc(r.t.from)+"</td><td>"+esc(r.t.cont||"-")+"</td><td><strong>"+esc(r.p.item)+"</strong></td><td>"+fmtD(r.p.packDate)+'</td><td class="n">+'+fmtN(r.p.qty)+"</td>"+(canEdit?"<td>"+(r.first?'<button class="btn danger sm" type="button" data-tdel="'+esc(r.t.id)+'">Xóa</button>':"")+"</td>":"")+"</tr>";
+  }).join(""):'<tr><td class="empty">Chưa chuyển hàng nội địa nào về Ao Sen. Chọn chiều "Kho đóng → Ao Sen" ở phần điều chuyển phía trên. Tồn Ao Sen nằm trong Tồn kho nội địa.</td></tr>';
+}
 function renderTransit(){
+  renderAoSen();
   var tl=sortPos(posList().filter(function(p){return p.loc===TRANSIT}));
-  $("#trStock").innerHTML=tl.length?groupedStockTable(tl):'<tr><td class="empty">Kho trung chuyển đang trống. Đưa hàng từ kho đóng về đây, hoặc nhập kho trực tiếp vào Kho trung chuyển.</td></tr>';
+  $("#trStock").innerHTML=tl.length?groupedStockTable(tl):'<tr><td class="empty">Kho trung chuyển đang trống. Đưa hàng từ kho đóng về đây bằng phần điều chuyển ở trên.</td></tr>';
   var from=$("#tFrom").value,to=$("#tTo").value;
   if(!from||!to){$("#trKpi").innerHTML="";$("#trHist").innerHTML="";return}
   var st=transitStats(from,to);
@@ -1166,7 +1185,7 @@ document.addEventListener("change",function(ev){
   }
   if(t.id==="xMarket"){resetLinesForMarket("x");renderLines("x");renderPreview("x")}
   if(t.id==="nItem")onNItem();
-  if(t.id==="tDir"){renderTransferForm();renderTPreview()}
+  if(t.id==="tDir"){var okc=tCodes();TL.forEach(function(l){if(l.code&&okc.indexOf(l.code)<0)l.code=""});renderTransferForm();renderTPreview()}
   if(t.id==="tWh")renderTPreview();
   if(t.dataset&&t.dataset.tf&&t.dataset.tf!=="qty"){TL[+t.dataset.ti][t.dataset.tf]=t.value;renderTPreview()}
   if(t.id==="tFrom"||t.id==="tTo")renderTransit();
