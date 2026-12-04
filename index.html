@@ -207,6 +207,13 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
 
   <!-- NHẬP KHO -->
   <section class="tab" id="tab-nhap">
+    <div class="card edit-only" id="whCard">
+      <h2>Danh sách kho đóng hàng</h2>
+      <p class="muted" style="margin-top:0">Thêm tên các kho của bạn một lần, sau đó chọn trong Nhập kho và Thu hoạch. Kho đã có dữ liệu thì không xóa được.</p>
+      <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:200px"><label for="whNew">Tên kho mới</label><input id="whNew" placeholder="VD: Kho Tân Phú" autocomplete="off"></div><button class="btn" id="whAdd" type="button">Thêm kho</button></div>
+      <div class="chkrow" id="whList" style="margin-top:10px"></div>
+      <div class="msg" id="whMsg" role="status"></div>
+    </div>
     <div class="card edit-only" id="nForm">
       <h2 id="nTitle">Nhập một lô hàng</h2>
       <div class="grid">
@@ -416,12 +423,13 @@ function pct(x,t){return t>0?(x/t*100).toFixed(1).replace(".",",")+"%":"-"}
 var S=null,dbDoc=null,saveTimer=null;
 
 /* ---------- state ---------- */
-function emptyState(){return{v:VER,sample:false,updated:0,seqLot:1,seqExp:1,seqHv:1,seqTr:1,items:{},lots:[],exports:[],harvests:[],transfers:[],mergePref:{},archive:[]}}
+function emptyState(){return{v:VER,sample:false,updated:0,seqLot:1,seqExp:1,seqHv:1,seqTr:1,items:{},lots:[],exports:[],harvests:[],transfers:[],mergePref:{},archive:[],whs:[]}}
 function normalize(st){
   st.items=st.items||{};
   if(st.names){Object.keys(st.names).forEach(function(k){if(!st.items[k])st.items[k]={name:st.names[k],market:MARKETS[0]}});delete st.names}
   st.harvests=st.harvests||[];st.transfers=st.transfers||[];st.mergePref=st.mergePref||{};st.archive=st.archive||[];
   st.lots=st.lots||[];st.exports=st.exports||[];
+  if(!Array.isArray(st.whs)){st.whs=[];st.lots.forEach(function(l){if(l.wh&&l.wh!==TRANSIT&&st.whs.indexOf(l.wh)<0)st.whs.push(l.wh)})}
   st.seqHv=st.seqHv||st.harvests.length+1;st.seqTr=st.seqTr||st.transfers.length+1;
   st.seqLot=st.seqLot||st.lots.length+1;st.seqExp=st.seqExp||st.exports.length+1;
   var nm=function(c){return(st.items[c]&&st.items[c].name)||c};
@@ -448,7 +456,7 @@ function allCodes(){return Object.keys(S.items).sort(function(a,b){var x=nameOf(
 function namesIn(m){var s={};Object.keys(S.items).forEach(function(c){if(!m||S.items[c].market===m)s[nameOf(c)]=1});return Object.keys(s).sort()}
 function codesOf(n,m){return Object.keys(S.items).filter(function(c){return nameOf(c)===n&&(!m||S.items[c].market===m)}).sort()}
 function lotMap(){var m={};S.lots.forEach(function(l){m[l.id]=l});return m}
-function allWhs(){var s={"Kho 1":1,"Kho 2":1,"Kho 3":1};S.lots.forEach(function(l){s[l.wh]=1});delete s[TRANSIT];return Object.keys(s).sort().concat([TRANSIT])}
+function allWhs(){var s={};(S.whs||[]).forEach(function(w){s[w]=1});S.lots.forEach(function(l){s[l.wh]=1});S.harvests.forEach(function(h){if(h.wh)s[h.wh]=1});delete s[TRANSIT];return Object.keys(s).sort().concat([TRANSIT])}
 function khoDong(){return allWhs().filter(function(w){return w!==TRANSIT})}
 function addLotTo(st,o){var seq=st.seqLot++;st.lots.push({id:"L"+pad(seq),seq:seq,dateIn:o.dateIn,item:o.item,grade:o.grade,wh:o.wh,packDate:o.packDate,qty:o.qty})}
 
@@ -588,6 +596,7 @@ function sampleState(){
   var mv=allocMoves([{code:"CQ-13A",grade:"A",qty:200}],"Kho 2")[0],sq=st.seqTr++;
   st.transfers.push({id:"DC"+pad(sq),seq:sq,date:"2026-12-01",from:"Kho 2",to:TRANSIT,cont:"TCLU7654321",person:"Trần Thị Bình",note:"Gom hàng chờ xếp cont",
     parts:mv.parts.map(function(p){return{lotId:p.lotId,item:p.item,grade:p.grade,packDate:p.packDate,origin:p.origin,qty:p.qty}})});
+  st.whs=[];st.lots.forEach(function(l){if(l.wh!==TRANSIT&&st.whs.indexOf(l.wh)<0)st.whs.push(l.wh)});
   S=keep;return st;
 }
 
@@ -764,6 +773,7 @@ function saveLot(){
   if(!o.packDate)return say("#nMsg","Chọn ngày đóng gói.","err");
   if(!o.dateIn)return say("#nMsg","Chọn ngày nhập kho.","err");
   if(!(o.qty>0))return say("#nMsg","Số lượng phải lớn hơn 0.","err");
+  if(o.wh!==TRANSIT&&S.whs.indexOf(o.wh)<0)S.whs.push(o.wh);
   S.items[o.item]={name:name||(known&&known.name)||"",market:market||(known&&known.market)||MARKETS[0],grade:o.grade};
   if(editingLot){
     var L=S.lots.filter(function(l){return l.id===editingLot})[0],used=lotUsed(L.id),old=L.qty;
@@ -829,7 +839,23 @@ function renderHarvests(){
 }
 function needEdit(){return canEdit}
 function nhapBy(date,wh){var r={A:0,B:0};inbound().forEach(function(x){if(x.dateIn===date&&x.wh===wh)r[x.grade]+=x.qty});return r}
-function renderHWh(){fillSelect($("#hWh"),'<option value="">Chọn kho</option>'+allWhs().map(function(w){return'<option value="'+esc(w)+'">'+esc(w)+"</option>"}).join(""))}
+function renderHWh(){fillSelect($("#hWh"),'<option value="">Chọn kho</option>'+khoDong().map(function(w){return'<option value="'+esc(w)+'">'+esc(w)+"</option>"}).join(""))}
+
+/* ---------- danh sách kho ---------- */
+function whUsed(w){return S.lots.some(function(l){return l.wh===w})||S.harvests.some(function(h){return h.wh===w})||S.archive.some(function(a){return a.wh===w})||S.transfers.some(function(t){return t.from===w||t.to===w})||S.exports.some(function(e){return expParts(e).some(function(p){return p.origin===w||p.loc===w})})}
+function renderWhList(){
+  var l=khoDong();
+  $("#whList").innerHTML=l.length?l.map(function(w){
+    return'<span class="chk" style="gap:6px">'+esc(w)+(canEdit&&!whUsed(w)?' <button class="btn ghost sm" type="button" data-whdel="'+esc(w)+'" aria-label="Xóa kho '+esc(w)+'">✕</button>':"")+"</span>";
+  }).join(" "):'<span class="muted">Chưa có kho nào. Gõ tên kho rồi bấm Thêm kho.</span>';
+}
+function addWh(){
+  if(!needEdit())return;var w=$("#whNew").value.trim().replace(/\s+/g," ");
+  if(!w)return say("#whMsg","Nhập tên kho.","err");
+  if(w.toLowerCase()===TRANSIT.toLowerCase())return say("#whMsg","Kho trung chuyển đã có sẵn.","err");
+  if(allWhs().some(function(x){return x.toLowerCase()===w.toLowerCase()}))return say("#whMsg","Kho này đã có.","err");
+  S.whs.push(w);persist();$("#whNew").value="";say("#whMsg","Đã thêm "+w+".","good");renderAll();
+}
 
 /* ---------- TRUNG CHUYỂN ---------- */
 function renderTransferForm(){
@@ -1106,7 +1132,7 @@ function htmlDoc(title,body){
 
 function renderAll(){
   $("#sampleBanner").hidden=!(S.sample&&!CLOUD&&canEdit);
-  renderLists();renderMarketOpts();["x","d"].forEach(function(c){resetLinesForMarket(c);renderLines(c);renderPreview(c)});renderNMarket();renderHWh();renderLots();renderHarvests();
+  renderLists();renderMarketOpts();["x","d"].forEach(function(c){resetLinesForMarket(c);renderLines(c);renderPreview(c)});renderNMarket();renderHWh();renderWhList();renderLots();renderHarvests();
   renderTransferForm();renderTPreview();renderTransit();renderStock();renderExports("x");renderExports("d");renderReport();
 }
 
@@ -1150,6 +1176,7 @@ document.addEventListener("change",function(ev){
 document.addEventListener("click",function(ev){
   var t=ev.target.closest("button,tr.pick");if(!t)return;
   if(!canEdit&&(t.dataset.edit||t.dataset.del||t.dataset.hedit||t.dataset.hdel||t.dataset.tdel||t.dataset.allwh!==undefined||t.dataset.rm!==undefined||t.dataset.resetov!==undefined||t.dataset.trm!==undefined||t.dataset.act==="pdel"))return;
+  if(t.dataset.whdel&&canEdit&&!whUsed(t.dataset.whdel)){S.whs=S.whs.filter(function(w){return w!==t.dataset.whdel});persist();renderAll();return}
   if(t.dataset.stk){STK=t.dataset.stk;renderStock();return}
   if(t.dataset.resetov!==undefined){var rv=t.dataset.c;DR[rv][+t.dataset.resetov].ov={};renderPreview(rv);return}
   if(t.dataset.trm!==undefined){TL.splice(+t.dataset.trm,1);if(!TL.length)TL.push({code:"",grade:"A",qty:""});renderTLines();renderTPreview();return}
@@ -1213,6 +1240,8 @@ document.addEventListener("keydown",function(ev){if(ev.key==="Enter"&&ev.target.
   $("#"+c+"Save").addEventListener("click",function(){saveExport(c)});
 });
 $("#nSave").addEventListener("click",saveLot);
+$("#whAdd").addEventListener("click",addWh);
+$("#whNew").addEventListener("keydown",function(ev){if(ev.key==="Enter")addWh()});
 $("#nCancel").addEventListener("click",function(){resetLotForm();say("#nMsg","")});
 $("#hSave").addEventListener("click",saveHarvest);
 $("#hCancel").addEventListener("click",function(){resetHvForm();say("#hMsg","")});
