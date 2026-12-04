@@ -207,13 +207,6 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
 
   <!-- NHẬP KHO -->
   <section class="tab" id="tab-nhap">
-    <div class="card edit-only" id="whCard">
-      <h2>Danh sách kho đóng hàng</h2>
-      <p class="muted" style="margin-top:0">Thêm tên các kho của bạn một lần, sau đó chọn trong Nhập kho và Thu hoạch. Kho đã có dữ liệu thì không xóa được.</p>
-      <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:200px"><label for="whNew">Tên kho mới</label><input id="whNew" placeholder="VD: Kho Tân Phú" autocomplete="off"></div><button class="btn" id="whAdd" type="button">Thêm kho</button></div>
-      <div class="chkrow" id="whList" style="margin-top:10px"></div>
-      <div class="msg" id="whMsg" role="status"></div>
-    </div>
     <div class="card edit-only" id="nForm">
       <h2 id="nTitle">Nhập một lô hàng</h2>
       <div class="grid">
@@ -365,6 +358,13 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
 
   <!-- SAO LƯU -->
   <section class="tab edit-only" id="tab-saoluu">
+    <div class="card edit-only" id="whCard">
+      <h2>Danh sách kho đóng hàng</h2>
+      <p class="muted" style="margin-top:0">Thêm tên các kho của bạn một lần, sau đó chọn trong tab Nhập kho và Thu hoạch. Kho đã có dữ liệu thì không xóa được.</p>
+      <div class="row" style="align-items:flex-end"><div style="flex:1;min-width:200px"><label for="whNew">Tên kho mới</label><input id="whNew" placeholder="VD: Kho Tân Phú" autocomplete="off"></div><button class="btn" id="whAdd" type="button">Thêm kho</button></div>
+      <div class="chkrow" id="whList" style="margin-top:10px"></div>
+      <div class="msg" id="whMsg" role="status"></div>
+    </div>
     <div class="card">
       <h2>Sao lưu và khôi phục</h2>
       <p class="muted" style="margin-top:0">Dữ liệu được lưu tự động. Nên tải bản sao lưu mỗi cuối tuần, phòng khi đổi máy hoặc xóa dữ liệu trình duyệt.</p>
