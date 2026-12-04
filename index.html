@@ -139,6 +139,9 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
     <a href="#quanly" data-tab="quanly" id="navAdmin" hidden>Quản lý</a>
   </nav>
 
+  <div class="banner" id="importBanner" hidden>
+    <span id="importText"></span> <button class="btn sm" id="importLocal" type="button">Đưa dữ liệu này lên đám mây</button>
+  </div>
   <div class="banner" id="sampleBanner" hidden>
     <span>Đang hiển thị <b>dữ liệu mẫu</b> để bạn xem thử cách chạy. Khi sẵn sàng, xóa dữ liệu mẫu rồi nhập hàng thật.</span>
     <button class="btn sm" id="clearSample" type="button">Xóa dữ liệu mẫu</button>
@@ -528,7 +531,7 @@ function aggParts(parts){
   return arr.sort(function(a,b){return a.packDate<b.packDate?-1:a.packDate>b.packDate?1:a.item<b.item?-1:a.item>b.item?1:0});
 }
 function whCell(p){return esc(p.origin)+(p.loc&&p.loc!==p.origin?" (lấy từ "+esc(p.loc)+")":"")}
-function usedMap(){var u={};S.exports.forEach(function(e){e.lines.forEach(function(l){l.parts.forEach(function(p){u[p.lotId]=(u[p.lotId]||0)+p.qty})})});return u}
+function usedMap(){var u={};S.exports.forEach(function(e){e.lines.forEach(function(l){l.parts.forEach(function(p){u[p.lotId]=(u[p.lotId]||0)+p.qty})})});S.transfers.forEach(function(t){if(t.to===DISPOSE)t.parts.forEach(function(p){u[p.lotId]=(u[p.lotId]||0)+p.qty})});return u}
 function lotUsed(id){
   return S.exports.some(function(e){return e.lines.some(function(l){return l.parts.some(function(p){return p.lotId===id})})})||
     S.transfers.some(function(t){return t.parts.some(function(p){return p.lotId===id})});
@@ -537,6 +540,7 @@ function stockAsOf(day){
   var lm=lotMap(),r={A:0,B:0};
   S.lots.forEach(function(l){if(l.dateIn<=day)r[l.grade]+=l.qty});
   S.exports.forEach(function(e){if(e.date<=day)e.lines.forEach(function(l){l.parts.forEach(function(p){var L=lm[p.lotId];if(L)r[L.grade]-=p.qty})})});
+  S.transfers.forEach(function(t){if(t.to===DISPOSE&&t.date<=day)t.parts.forEach(function(p){var L=lm[p.lotId];if(L)r[L.grade]-=p.qty})});
   return r;
 }
 /* Kho trung chuyển: theo dõi riêng nhập / xuất / tồn */
@@ -993,6 +997,7 @@ function renderDay(){
   S.lots.forEach(function(l){if(l.dateIn===d)inn+=l.qty});
   S.harvests.forEach(function(h){if(h.date===d)hv+=h.total});
   S.exports.forEach(function(e){if(e.date===d){px++;e.lines.forEach(function(l){out+=l.qty})}});
+  S.transfers.forEach(function(t){if(t.to===DISPOSE&&t.date===d)t.parts.forEach(function(p){out+=p.qty})});
   $("#dayKpi").innerHTML="<div>Thu hoạch (quầy)<b>"+fmtN(hv)+"</b></div><div>Nhập kho<b>"+fmtN(inn)+"</b></div><div>Xuất kho<b>"+fmtN(out)+"</b></div><div>Số phiếu yêu cầu<b>"+fmtN(px)+"</b></div>";
 }
 
@@ -1331,10 +1336,25 @@ function onSignedIn(user){
     applyRole();
     $("#authView").hidden=true;$("#appWrap").hidden=false;say("#authMsg","");$("#authPass").value="";
     loadRemote(true).then(function(){
+      checkImport();
       appBooted=true;if(!location.hash||!tabAllowed(location.hash.replace("#","")))location.hash=canEdit?"#xuat":"#ton";showTab();
       clearInterval(pollT);pollT=setInterval(pollRemote,30000);
     });
   });
+}
+function checkImport(){
+  var b=$("#importBanner");b.hidden=true;
+  if(!canEdit||S.lots.length||S.exports.length||S.harvests.length)return;
+  var l=loadLocal();
+  if(l&&!l.sample&&(l.lots.length||l.exports.length||l.harvests.length)){
+    $("#importText").textContent="Đám mây đang trống, nhưng trình duyệt này còn dữ liệu cũ ("+l.lots.length+" lô, "+l.exports.length+" phiếu xuất).";
+    b.hidden=false;
+  }
+}
+function importLocal(){
+  if(!canEdit)return;var l=loadLocal();if(!l)return;
+  if(S.lots.length||S.exports.length||S.harvests.length){say("#status","Đám mây đã có dữ liệu, không ghi đè.");$("#importBanner").hidden=true;return}
+  S=l;S.sample=false;persist();renderAll();$("#importBanner").hidden=true;
 }
 function onSignedOut(){
   me=null;canEdit=false;myRole="user";appBooted=false;clearInterval(pollT);S=emptyState();applyRole();showAuth("");
@@ -1395,6 +1415,7 @@ $("#authGo").addEventListener("click",authSubmit);
 $("#authTabIn").addEventListener("click",function(){setAuthMode("in")});
 $("#authTabUp").addEventListener("click",function(){setAuthMode("up")});
 ["authEmail","authPass","authPass2"].forEach(function(id){$("#"+id).addEventListener("keydown",function(ev){if(ev.key==="Enter")authSubmit()})});
+$("#importLocal").addEventListener("click",importLocal);
 $("#btnLogout").addEventListener("click",function(){if(sb)sb.auth.signOut()});
 $("#btnReload").addEventListener("click",function(){if(sb&&me)loadRemote(true)});
 $("#usersReload").addEventListener("click",renderUsers);
