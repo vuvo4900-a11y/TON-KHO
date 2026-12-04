@@ -411,8 +411,8 @@ var MARKETS=["Trung Quốc","Nhật Bản","Hồng Kông","Hàn Quốc"];
 var GR=["A","B"];
 var DOMESTIC="Nội địa",ALLMK=MARKETS.concat([DOMESTIC]);
 /* ===== KẾT NỐI SUPABASE: dán 2 giá trị lấy ở Supabase > Project Settings > API (xem README) ===== */
-var SUPABASE_URL=window.SB_URL||"";
-var SUPABASE_ANON_KEY=window.SB_KEY||"";
+var SUPABASE_URL="https://cuudwtsasxgbufbarfcg.supabase.co";
+var SUPABASE_ANON_KEY="sb_publishable_F5yilIb3vN0jsl2eQpIvlw_ZAnJ4emP";
 var CLOUD=!!(SUPABASE_URL&&SUPABASE_ANON_KEY);
 var canEdit=true,sb=null,me=null,myRole="admin",remoteVer=0,saving=false,dirty=false,lastClean=0;
 var $=function(s){return document.querySelector(s)};
