@@ -263,7 +263,7 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
       <div class="grid">
         <div><label for="tDate">Ngày điều chuyển</label><input type="date" id="tDate"></div>
         <div><label for="tDir">Chiều điều chuyển</label>
-          <select id="tDir"><option value="in">Kho đóng → Kho trung chuyển</option><option value="out">Kho trung chuyển → Kho đóng</option><option value="ao">Kho đóng → Ao Sen (hàng nội địa)</option><option value="huy">Kho trung chuyển → Xuất hủy kiểm dịch</option></select></div>
+          <select id="tDir"><option value="in">Kho đóng → Kho trung chuyển</option><option value="out">Kho trung chuyển → Kho đóng</option><option value="ao">Kho đóng → Ao Sen (hàng nội địa)</option><option value="huy">Kho trung chuyển → Xuất hủy kiểm dịch (Hồng Kông, Hàn Quốc)</option></select></div>
         <div><label for="tWh" id="tWhLabel">Kho đóng (nơi lấy hàng)</label><select id="tWh"></select></div>
         <div><label for="tCont">Số cont</label><input id="tCont" placeholder="VD: MSKU1234567" autocomplete="off"></div>
         <div><label for="tPerson">Người thực hiện</label><input id="tPerson" list="dlPersons" autocomplete="off"></div>
@@ -411,8 +411,8 @@ var MARKETS=["Trung Quốc","Nhật Bản","Hồng Kông","Hàn Quốc"];
 var GR=["A","B"];
 var DOMESTIC="Nội địa",ALLMK=MARKETS.concat([DOMESTIC]);
 /* ===== KẾT NỐI SUPABASE: dán 2 giá trị lấy ở Supabase > Project Settings > API (xem README) ===== */
-var SUPABASE_URL="";
-var SUPABASE_ANON_KEY="";
+var SUPABASE_URL="https://cuudwtsasxgbufbarfcg.supabase.co";
+var SUPABASE_ANON_KEY="sb_publishable_F5yilIb3vN0jsl2eQpIvlw_ZAnJ4emP";
 var CLOUD=!!(SUPABASE_URL&&SUPABASE_ANON_KEY);
 var canEdit=true,sb=null,me=null,myRole="admin",remoteVer=0,saving=false,dirty=false,lastClean=0;
 var $=function(s){return document.querySelector(s)};
