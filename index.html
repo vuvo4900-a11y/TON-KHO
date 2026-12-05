@@ -499,7 +499,8 @@ function allocate(lines,market){
     var ov=ln.ov||{},avail=cand.reduce(function(s,p){return s+p.q},0),fixed=0,rows=[];
     cand.forEach(function(p){
       p.k=p.lotId+"|"+p.loc;
-      if(ov[p.k]!==undefined){p.fx=Math.min(Math.max(0,ov[p.k]),p.q);fixed+=p.fx}else p.fx=null;
+      if(ov[p.k]!==undefined){p.fx=Math.min(Math.max(0,ov[p.k]),p.q);fixed+=p.fx}
+      else if((ln.all||[]).indexOf(p.loc)>=0){p.fx=p.q;fixed+=p.fx}else p.fx=null;
     });
     var need=Math.max(0,ln.qty-fixed),over=Math.max(0,fixed-ln.qty);
     cand.forEach(function(p){
@@ -675,7 +676,7 @@ function renderLists(){
 
 /* ---------- XUẤT HÀNG: xuất khẩu (x) và nội địa (d) dùng chung một bộ xử lý ---------- */
 var DR={x:[newLine()],d:[newLine()]},SEL={x:null,d:null},KIND={x:"xk",d:"nd"};
-function newLine(){return{name:"",code:"",grade:"A",qty:"",merge:[],ov:{}}}
+function newLine(){return{name:"",code:"",grade:"A",qty:"",merge:[],all:[],ov:{}}}
 function prefKey(m,n){return m+"|"+n}
 function mkOf(c){return c==="x"?$("#xMarket").value:DOMESTIC}
 function renderMarketOpts(){
@@ -697,17 +698,17 @@ function renderLines(c){
       names.map(function(n){return'<option value="'+esc(n)+'"'+(n===l.name?" selected":"")+">"+esc(n)+"</option>"}).join("");
     var codeOpts='<option value="">Tự động chọn mã hàng</option>'+(l.name?codesOf(l.name,mk):[]).map(function(x){return'<option value="'+esc(x)+'"'+(x===l.code?" selected":"")+">"+esc(x)+"</option>"}).join("");
     var gOpts=[["A","Loại A"],["B","Loại B"]].concat(canAB?[["AB","Loại A + B (ghép chung cont)"]]:[]).map(function(g){return'<option value="'+g[0]+'"'+(g[0]===l.grade?" selected":"")+">"+g[1]+"</option>"}).join("");
-    var chips=whs.map(function(w){return'<label class="chk"><input type="checkbox"'+dc+' data-mi="'+i+'" data-wh="'+esc(w)+'"'+(l.merge.indexOf(w)>=0?" checked":"")+"> "+esc(w)+"</label>"}).join("");
+    var chips=whs.map(function(w){return'<label class="chk"><input type="checkbox"'+dc+' data-mi="'+i+'" data-wh="'+esc(w)+'"'+(l.merge.indexOf(w)>=0?" checked":"")+"> "+esc(w)+"</label>"+(l.merge.indexOf(w)>=0?'<label class="chk" style="margin-left:-6px"><input type="checkbox"'+dc+' data-mi="'+i+'" data-allk="'+esc(w)+'"'+((l.all||[]).indexOf(w)>=0?" checked":"")+"> lấy hết kho này</label>":"")}).join("");
     return'<div class="line"><div><label for="'+c+'n'+i+'">Tên hàng</label><select id="'+c+'n'+i+'"'+dc+' data-i="'+i+'" data-f="name">'+nameOpts+"</select></div>"+
       '<div><label for="'+c+'c'+i+'">Mã hàng</label><select id="'+c+'c'+i+'"'+dc+' data-i="'+i+'" data-f="code">'+codeOpts+"</select></div>"+
       '<div><label for="'+c+'g'+i+'">Loại</label><select id="'+c+'g'+i+'"'+dc+' data-i="'+i+'" data-f="grade">'+gOpts+"</select></div>"+
       '<div><label for="'+c+'q'+i+'">Tổng số lượng</label><input type="number" min="1" step="1" inputmode="numeric" id="'+c+'q'+i+'"'+dc+' data-i="'+i+'" data-f="qty" value="'+esc(l.qty)+'"></div>'+
       '<button class="btn ghost" type="button"'+dc+' data-rm="'+i+'" aria-label="Bỏ dòng này"'+(DR[c].length<2?" disabled":"")+">✕</button>"+
-      '<div class="whs"><span class="lbl">Kho có thể ghép</span><div class="chkrow">'+chips+'</div><span class="hint">Tick các kho được ghép hàng với nhau. Không tick kho nào thì lấy từ tất cả kho.</span></div></div>';
+      '<div class="whs"><span class="lbl">Kho có thể ghép</span><div class="chkrow">'+chips+'</div><span class="hint">Tick các kho được ghép hàng với nhau. Tick thêm "lấy hết kho này" nếu muốn lấy toàn bộ hàng của kho đó, các kho còn lại tự lấy phần còn thiếu. Không tick kho nào thì lấy từ tất cả kho.</span></div></div>';
   }).join("");
 }
 function validLines(c){
-  return DR[c].map(function(l,i){return{name:l.name,code:l.code,grade:l.grade,qty:Math.floor(+l.qty),merge:l.merge.slice(),ov:Object.assign({},l.ov),i:i}}).filter(function(l){return l.name&&l.qty>0});
+  return DR[c].map(function(l,i){return{name:l.name,code:l.code,grade:l.grade,qty:Math.floor(+l.qty),merge:l.merge.slice(),all:(l.all||[]).slice(),ov:Object.assign({},l.ov),i:i}}).filter(function(l){return l.name&&l.qty>0});
 }
 function partRows(parts){return aggParts(parts).map(function(p){return'<tr><td>'+esc(p.item)+"</td><td>"+fmtD(p.packDate)+"</td><td>"+whCell(p)+'</td><td class="n">'+fmtN(p.qty)+"</td></tr>"}).join("")}
 function renderPreview(c){
@@ -1178,9 +1179,11 @@ document.addEventListener("input",function(ev){
 document.addEventListener("change",function(ev){
   var t=ev.target;
   if(t.dataset&&t.dataset.mi!==undefined){
-    var mc=t.dataset.c,ml=DR[mc][+t.dataset.mi],w=t.dataset.wh,ix=ml.merge.indexOf(w);
-    if(t.checked&&ix<0)ml.merge.push(w);if(!t.checked&&ix>=0)ml.merge.splice(ix,1);
-    ml.ov={};renderPreview(mc);return;
+    var mc=t.dataset.c,ml=DR[mc][+t.dataset.mi];ml.all=ml.all||[];
+    if(t.dataset.allk!==undefined){var ak=t.dataset.allk,ai=ml.all.indexOf(ak);if(t.checked&&ai<0)ml.all.push(ak);if(!t.checked&&ai>=0)ml.all.splice(ai,1)}
+    else{var w=t.dataset.wh,ix=ml.merge.indexOf(w);
+      if(t.checked&&ix<0)ml.merge.push(w);if(!t.checked&&ix>=0){ml.merge.splice(ix,1);ml.all=ml.all.filter(function(x){return x!==w})}}
+    ml.ov={};renderLines(mc);renderPreview(mc);return;
   }
   if(t.dataset&&t.dataset.ov!==undefined){
     var oc=t.dataset.c,ol=DR[oc][+t.dataset.i];
@@ -1208,7 +1211,7 @@ document.addEventListener("click",function(ev){
   if(t.dataset.stk){STK=t.dataset.stk;renderStock();return}
   if(t.dataset.resetov!==undefined){var rv=t.dataset.c;DR[rv][+t.dataset.resetov].ov={};renderPreview(rv);return}
   if(t.dataset.trm!==undefined){TL.splice(+t.dataset.trm,1);if(!TL.length)TL.push({code:"",grade:"A",qty:""});renderTLines();renderTPreview();return}
-  if(t.dataset.allwh!==undefined){var ac=t.dataset.c;DR[ac][+t.dataset.allwh].merge=[];DR[ac][+t.dataset.allwh].ov={};renderLines(ac);renderPreview(ac);return}
+  if(t.dataset.allwh!==undefined){var ac=t.dataset.c;DR[ac][+t.dataset.allwh].merge=[];DR[ac][+t.dataset.allwh].all=[];DR[ac][+t.dataset.allwh].ov={};renderLines(ac);renderPreview(ac);return}
   if(t.dataset.rm!==undefined){var rc=t.dataset.c;DR[rc].splice(+t.dataset.rm,1);if(!DR[rc].length)DR[rc].push(newLine());renderLines(rc);renderPreview(rc);return}
   if(t.dataset.pick){var pc=t.dataset.c,ps=pc==="x"?"":"D";SEL[pc]=t.dataset.pick;say("#pMsg"+ps,"");$("#copyBox"+ps).hidden=true;renderExports(pc);return}
   if(t.dataset.edit){
