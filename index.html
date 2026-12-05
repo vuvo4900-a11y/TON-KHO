@@ -279,8 +279,8 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
       <div class="msg" id="tMsg" role="status"></div>
     </div>
     <div class="card">
-      <h2>Hàng nội địa chuyển về Ao Sen</h2>
-      <p class="muted" style="margin-top:0">Hàng chuyển về Ao Sen được cộng vào Tồn kho nội địa (kho Ao Sen) và dùng để tạo phiếu xuất nội địa.</p>
+      <h2>Hàng chuyển vào / ra Ao Sen</h2>
+      <p class="muted" style="margin-top:0">Hàng nội địa ở Ao Sen nằm trong Tồn kho nội địa; hàng xuất khẩu ở Ao Sen nằm trong Tồn kho xuất khẩu. Ao Sen cũng có trong ô kho đóng của chiều Kho đóng ↔ Kho trung chuyển.</p>
       <div class="scroll"><table id="aoHist"></table></div>
     </div>
     <div class="card">
@@ -584,6 +584,7 @@ function inbound(){
   return a;
 }
 
+
 /* ---------- lưu trữ ---------- */
 function setStatus(mode){
   var el=$("#status"),t=new Date(),hm=pad(t.getHours(),2)+":"+pad(t.getMinutes(),2),x=lastClean?" · đã tự dọn "+lastClean+" lô xuất hết":"";
@@ -665,7 +666,7 @@ function resetLinesForMarket(c){
   });
 }
 function renderLines(c){
-  var mk=mkOf(c),needMk=c==="x"&&!mk,names=needMk?[]:namesIn(mk),whs=c==="d"?allWhs().concat([AOSEN]):allWhs(),dc=' data-c="'+c+'"',canAB=c==="x"&&mk===MARKETS[0];
+  var mk=mkOf(c),needMk=c==="x"&&!mk,names=needMk?[]:namesIn(mk),whs=allWhs().concat([AOSEN]),dc=' data-c="'+c+'"',canAB=c==="x"&&mk===MARKETS[0];
   $("#"+c+"Lines").innerHTML=DR[c].map(function(l,i){
     var nameOpts=(needMk?'<option value="">Chọn thị trường trước</option>':'<option value="">Chọn tên hàng</option>')+
       names.map(function(n){return'<option value="'+esc(n)+'"'+(n===l.name?" selected":"")+">"+esc(n)+"</option>"}).join("");
@@ -845,8 +846,9 @@ function addWh(){
 
 /* ---------- TRUNG CHUYỂN ---------- */
 function renderTransferForm(){
-  fillSelect($("#tWh"),'<option value="">Chọn kho đóng</option>'+khoDong().map(function(w){return'<option value="'+esc(w)+'">'+esc(w)+"</option>"}).join(""));
-  var dr=$("#tDir").value;$("#tWhLabel").textContent=dr==="out"?"Kho đóng (nơi nhận lại hàng)":"Kho đóng (nơi lấy hàng)";$("#tWh").parentNode.hidden=dr==="huy";
+  var d0=$("#tDir").value,ws=khoDong();if(d0==="in"||d0==="out")ws=ws.concat([AOSEN]);
+  fillSelect($("#tWh"),'<option value="">Chọn kho đóng</option>'+ws.map(function(w){return'<option value="'+esc(w)+'">'+esc(w)+"</option>"}).join(""));
+  var dr=$("#tDir").value;$("#tWhLabel").textContent=dr==="out"||dr==="ao2"?"Kho đóng (nơi nhận lại hàng)":"Kho đóng (nơi lấy hàng)";$("#tWh").parentNode.hidden=dr==="huy";
   renderTLines();
 }
 function tCodes(){var d=$("#tDir").value,all=allCodes();
@@ -869,7 +871,7 @@ function transferPlan(){
   var dir=$("#tDir").value,wh=dir==="huy"?TRANSIT:$("#tWh").value,ok=tCodes();
   var ls=TL.map(function(l){return{code:l.code,grade:l.grade,qty:Math.floor(+l.qty)}}).filter(function(l){return l.code&&l.qty>0&&ok.indexOf(l.code)>=0});
   if(!wh||!ls.length)return null;
-  var from=dir==="in"||dir==="ao"?wh:TRANSIT,to=dir==="in"?TRANSIT:dir==="ao"?AOSEN:dir==="huy"?DISPOSE:wh;
+  var from=dir==="in"||dir==="ao"?wh:dir==="ao2"?AOSEN:TRANSIT,to=dir==="in"?TRANSIT:dir==="ao"?AOSEN:dir==="huy"?DISPOSE:wh;
   return{from:from,to:to,lines:ls,res:allocMoves(ls,from)};
 }
 function renderTPreview(){
@@ -914,11 +916,11 @@ function groupedStockTable(list){
   return h;
 }
 function renderAoSen(){
-  var rows=[];S.transfers.forEach(function(t){if(t.to===AOSEN)t.parts.forEach(function(p,i){rows.push({t:t,p:p,first:i===0})})});
+  var rows=[];S.transfers.forEach(function(t){if(t.to===AOSEN||t.from===AOSEN)t.parts.forEach(function(p,i){rows.push({t:t,p:p,first:i===0})})});
   rows.sort(function(a,b){return a.t.date<b.t.date?1:a.t.date>b.t.date?-1:b.t.seq-a.t.seq});
-  $("#aoHist").innerHTML=rows.length?"<tr><th>Ngày</th><th>Số phiếu</th><th>Từ kho</th><th>Số cont / xe</th><th>Mã hàng</th><th>Ngày đóng gói</th><th class='n'>Số lượng</th>"+(canEdit?"<th></th>":"")+"</tr>"+rows.map(function(r){
-    return"<tr><td>"+fmtD(r.t.date)+'</td><td class="mono">'+esc(r.t.id)+"</td><td>"+esc(r.t.from)+"</td><td>"+esc(r.t.cont||"-")+"</td><td><strong>"+esc(r.p.item)+"</strong></td><td>"+fmtD(r.p.packDate)+'</td><td class="n">+'+fmtN(r.p.qty)+"</td>"+(canEdit?"<td>"+(r.first?'<button class="btn danger sm" type="button" data-tdel="'+esc(r.t.id)+'">Xóa</button>':"")+"</td>":"")+"</tr>";
-  }).join(""):'<tr><td class="empty">Chưa chuyển hàng nội địa nào về Ao Sen. Chọn chiều "Kho đóng → Ao Sen" ở phần điều chuyển phía trên. Tồn Ao Sen nằm trong Tồn kho nội địa.</td></tr>';
+  $("#aoHist").innerHTML=rows.length?"<tr><th>Ngày</th><th>Số phiếu</th><th>Từ kho</th><th>Đến kho</th><th>Số cont / xe</th><th>Mã hàng</th><th>Ngày đóng gói</th><th class='n'>Số lượng</th>"+(canEdit?"<th></th>":"")+"</tr>"+rows.map(function(r){
+    return"<tr><td>"+fmtD(r.t.date)+'</td><td class="mono">'+esc(r.t.id)+"</td><td>"+esc(r.t.from)+"</td><td>"+esc(r.t.to)+"</td><td>"+esc(r.t.cont||"-")+"</td><td><strong>"+esc(r.p.item)+"</strong></td><td>"+fmtD(r.p.packDate)+'</td><td class="n">'+(r.t.to===AOSEN?"+":"−")+fmtN(r.p.qty)+"</td>"+(canEdit?"<td>"+(r.first?'<button class="btn danger sm" type="button" data-tdel="'+esc(r.t.id)+'">Xóa</button>':"")+"</td>":"")+"</tr>";
+  }).join(""):'<tr><td class="empty">Chưa có hàng chuyển vào / ra Ao Sen. Chọn chiều "Kho đóng → Ao Sen" ở phần điều chuyển phía trên. Tồn Ao Sen nằm trong Tồn kho nội địa.</td></tr>';
 }
 function renderTransit(){
   renderAoSen();
