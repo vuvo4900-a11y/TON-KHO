@@ -130,9 +130,9 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
     <a href="#xuat" data-tab="xuat" class="edit-only">Xuất khẩu</a>
     <a href="#noidia" data-tab="noidia">Nội địa</a>
     <a href="#nhap" data-tab="nhap">Nhập kho</a>
+    <a href="#thuhoach" data-tab="thuhoach">Thu hoạch</a>
     <a href="#trungchuyen" data-tab="trungchuyen">Trung chuyển</a>
     <a href="#ton" data-tab="ton">Tồn kho</a>
-    <a href="#thuhoach" data-tab="thuhoach">Thu hoạch</a>
     <a href="#phieu" data-tab="phieu">Phiếu yêu cầu</a>
     <a href="#baocao" data-tab="baocao">Báo cáo tuần</a>
     <a href="#saoluu" data-tab="saoluu" class="edit-only">Sao lưu</a>
@@ -584,6 +584,31 @@ function inbound(){
   return a;
 }
 
+/* ---------- dữ liệu mẫu ---------- */
+function sampleState(){
+  var st=emptyState();st.sample=true;
+  st.items={"CQ-13A":{name:"Chuối Cavendish 13kg",market:"Trung Quốc"},"CQ-13B":{name:"Chuối Cavendish 13kg",market:"Trung Quốc"},
+    "NB-12":{name:"Chuối Nhật 12kg",market:"Nhật Bản"},"HQ-13":{name:"Chuối Hàn Quốc 13kg",market:"Hàn Quốc"},"HQ-14":{name:"Chuối Hàn Quốc 13kg",market:"Hàn Quốc"},
+    "ND-13":{name:"Chuối nội địa 13kg",market:DOMESTIC}};
+  [["2026-11-27","CQ-13A","A","Kho 1","2026-11-27",800],["2026-11-28","CQ-13B","A","Kho 2","2026-11-28",600],["2026-11-29","CQ-13A","A","Kho 2","2026-11-29",500],
+   ["2026-11-28","CQ-13A","B","Kho 1","2026-11-28",400],["2026-11-29","NB-12","A","Kho 3","2026-11-29",700],["2026-11-30","HQ-13","A","Kho 1","2026-11-30",300],
+   ["2026-12-01","CQ-13B","A","Kho 1","2026-12-01",700],["2026-11-30","ND-13","B","Kho 1","2026-11-30",400],["2026-12-01","ND-13","B","Kho 2","2026-12-01",250],
+   ["2026-12-01","HQ-14","A",TRANSIT,"2026-12-01",500]].forEach(function(r){addLotTo(st,{dateIn:r[0],item:r[1],grade:r[2],wh:r[3],packDate:r[4],qty:r[5]})});
+  [["2026-11-27","Kho 1",400],["2026-11-30","Kho 2",500],["2026-12-01","Kho 1",450]].forEach(function(r){
+    var seq=st.seqHv++;st.harvests.push({id:"H"+pad(seq),seq:seq,date:r[0],wh:r[1],total:r[2]})});
+  var keep=S;S=st;
+  [["xk","Trung Quốc","2026-11-30","MSKU1234567","","Nguyễn Văn An","Chuối Cavendish 13kg","AB",1500,["Kho 1","Kho 2"]],
+   ["nd",DOMESTIC,"2026-12-01","51C-123.45","Chợ đầu mối Thủ Đức","Trần Thị Bình","Chuối nội địa 13kg","B",250,[]]].forEach(function(r){
+    var res=allocate([{name:r[6],code:"",grade:r[7],qty:r[8],merge:r[9],i:0}],r[1])[0],seq=st.seqExp++;
+    st.exports.push({id:"PX"+pad(seq),seq:seq,kind:r[0],market:r[0]==="nd"?"":r[1],date:r[2],cont:r[3],customer:r[4],person:r[5],
+      lines:[{name:r[6],code:"",grade:r[7],qty:r[8],merge:r[9],parts:res.parts,short:0}]});
+  });
+  var mv=allocMoves([{code:"CQ-13A",grade:"A",qty:200}],"Kho 2")[0],sq=st.seqTr++;
+  st.transfers.push({id:"DC"+pad(sq),seq:sq,date:"2026-12-01",from:"Kho 2",to:TRANSIT,cont:"TCLU7654321",person:"Trần Thị Bình",note:"Gom hàng chờ xếp cont",
+    parts:mv.parts.map(function(p){return{lotId:p.lotId,item:p.item,grade:p.grade,packDate:p.packDate,origin:p.origin,qty:p.qty}})});
+  st.whs=[];st.lots.forEach(function(l){if(l.wh!==TRANSIT&&st.whs.indexOf(l.wh)<0)st.whs.push(l.wh)});
+  S=keep;return st;
+}
 
 /* ---------- lưu trữ ---------- */
 function setStatus(mode){
@@ -825,7 +850,7 @@ function renderHarvests(){
 }
 function needEdit(){return canEdit}
 function nhapBy(date,wh){var r={A:0,B:0};inbound().forEach(function(x){if(x.dateIn===date&&x.wh===wh)r[x.grade]+=x.qty});return r}
-function renderHWh(){fillSelect($("#hWh"),'<option value="">Chọn kho</option>'+khoDong().map(function(w){return'<option value="'+esc(w)+'">'+esc(w)+"</option>"}).join(""))}
+function renderHWh(){fillSelect($("#hWh"),'<option value="">Chọn kho</option>'+khoDong().concat([AOSEN]).map(function(w){return'<option value="'+esc(w)+'">'+esc(w)+"</option>"}).join(""))}
 
 /* ---------- danh sách kho ---------- */
 function whUsed(w){return S.lots.some(function(l){return l.wh===w})||S.harvests.some(function(h){return h.wh===w})||S.archive.some(function(a){return a.wh===w})||S.transfers.some(function(t){return t.from===w||t.to===w})||S.exports.some(function(e){return expParts(e).some(function(p){return p.origin===w||p.loc===w})})}
@@ -999,10 +1024,11 @@ function expStats(e){
   var dates=parts.map(function(p){return p.packDate}).sort();
   return{total:a+b,a:a,b:b,oldest:dates[0]||"",whs:Object.keys(org).sort(),names:Object.keys(nm),short:e.lines.reduce(function(s,l){return s+l.short},0)};
 }
+function viaOf(p){return p.loc.split(", ").filter(function(w){return w!==p.origin}).join(", ")}
 function groupByOrigin(e){
-  var rows=[],ix={},nd=e.kind==="nd";
-  aggParts(expParts(e)).forEach(function(p){var k=p.origin+"|"+p.item+"|"+p.loc+(nd?"":"|"+p.packDate),r=ix[k];
-    if(r){r.qty+=p.qty;if(p.packDate<r.packDate)r.packDate=p.packDate}else{r=ix[k]={item:p.item,origin:p.origin,loc:p.loc,packDate:p.packDate,qty:p.qty};rows.push(r)}});
+  var rows=[],ix={};
+  aggParts(expParts(e)).forEach(function(p){var k=p.origin+"|"+p.item,r=ix[k];
+    if(r){r.qty+=p.qty;if(p.packDate<r.packDate)r.packDate=p.packDate;if(r.loc!==p.loc&&r.loc.split(", ").indexOf(p.loc)<0)r.loc+=", "+p.loc}else{r=ix[k]={item:p.item,origin:p.origin,loc:p.loc,packDate:p.packDate,qty:p.qty};rows.push(r)}});
   rows.sort(function(a,b){return a.item<b.item?-1:a.item>b.item?1:a.packDate<b.packDate?-1:0});
   var groups={},order=[];
   rows.forEach(function(p){if(!groups[p.origin]){groups[p.origin]=[];order.push(p.origin)}groups[p.origin].push(p)});
@@ -1023,7 +1049,7 @@ function phieuMarkup(e){
   var gs=groupByOrigin(e);
   gs.forEach(function(g){
     h+="<h4>Kho đóng gói: "+esc(g.wh)+'</h4><table><tr><th>STT</th><th>Mã hàng</th><th>'+(nd?"Ngày đóng gói cũ nhất":"Ngày đóng gói")+'</th><th class="n">'+(nd?"Tổng số lượng":"Số lượng")+'</th><th>Kho đóng gói</th></tr>'+
-      g.rows.map(function(p,i){return"<tr><td>"+(i+1)+"</td><td>"+esc(p.item)+"</td><td>"+fmtD(p.packDate)+'</td><td class="n">'+fmtN(p.qty)+"</td><td>"+esc(p.origin)+(p.loc!==p.origin?" (lấy từ "+esc(p.loc)+")":"")+"</td></tr>"}).join("")+
+      g.rows.map(function(p,i){return"<tr><td>"+(i+1)+"</td><td>"+esc(p.item)+"</td><td>"+fmtD(p.packDate)+'</td><td class="n">'+fmtN(p.qty)+"</td><td>"+esc(p.origin)+(viaOf(p)?" (lấy từ "+esc(viaOf(p))+")":"")+"</td></tr>"}).join("")+
       '<tr class="tot"><td colspan="3" class="n">Cộng '+esc(g.wh)+'</td><td class="n">'+fmtN(g.sum)+"</td><td></td></tr></table>";
   });
   if(gs.length>1)h+='<table style="margin-top:10px"><tr class="tot"><td class="n">Tổng cộng '+gs.length+' kho</td><td class="n" style="width:140px">'+fmtN(st.total)+"</td></tr></table>";
@@ -1036,7 +1062,7 @@ function phieuText(e){
   t.push("Người phụ trách: "+e.person,"Tên hàng: "+st.names.join(", "));
   groupByOrigin(e).forEach(function(g){
     t.push("","Kho đóng gói: "+g.wh+" ("+fmtN(g.sum)+")");
-    g.rows.forEach(function(p,i){t.push((i+1)+". "+p.item+" | đóng gói "+(nd?"cũ nhất ":"")+fmtD(p.packDate)+" | "+fmtN(p.qty)+(p.loc!==p.origin?" | lấy từ "+p.loc:""))});
+    g.rows.forEach(function(p,i){t.push((i+1)+". "+p.item+" | đóng gói cũ nhất "+fmtD(p.packDate)+" | "+fmtN(p.qty)+(viaOf(p)?" | lấy từ "+viaOf(p):""))});
   });
   if(st.short>0)t.push("","THIẾU "+fmtN(st.short));
   return t.join("\n");
