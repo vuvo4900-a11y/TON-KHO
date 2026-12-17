@@ -130,10 +130,10 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
     <a href="#xuat" data-tab="xuat" class="edit-only">Xuất khẩu</a>
     <a href="#noidia" data-tab="noidia">Nội địa</a>
     <a href="#nhap" data-tab="nhap">Nhập kho</a>
+    <a href="#thuhoach" data-tab="thuhoach">Thu hoạch</a>
     <a href="#trungchuyen" data-tab="trungchuyen">Trung chuyển</a>
     <a href="#ton" data-tab="ton">Tồn kho</a>
     <a href="#phieu" data-tab="phieu">Phiếu yêu cầu</a>
-    <a href="#thuhoach" data-tab="thuhoach">Thu hoạch</a>
     <a href="#baocao" data-tab="baocao">Báo cáo tuần</a>
     <a href="#saoluu" data-tab="saoluu" class="edit-only">Sao lưu</a>
     <a href="#quanly" data-tab="quanly" id="navAdmin" hidden>Quản lý</a>
@@ -229,6 +229,17 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
         <button class="btn ghost" id="nCancel" type="button" hidden>Hủy sửa</button>
       </div>
       <div class="msg" id="nMsg" role="status"></div>
+    </div>
+    <div class="card edit-only" id="cvCard">
+      <h2>Chuyển mã hàng (sửa nhập nhầm mã)</h2>
+      <p class="muted" style="margin-top:0">Chọn lô đang nhập sai mã, rồi gõ mã đúng và số lượng chuyển sang. Một lô có thể tách thành nhiều mã (ví dụ 17 thùng thành 11 mã này và 6 mã kia). Kho, ngày đóng gói, loại và ngày nhập giữ nguyên. Chỉ chuyển được phần hàng còn ở kho gốc.</p>
+      <div class="grid"><div style="grid-column:1/-1"><label for="cvSrc">Lô cần chuyển mã</label><select id="cvSrc"></select></div></div>
+      <div id="cvLines" style="margin-top:10px"></div>
+      <datalist id="dlCv"></datalist>
+      <div class="row" style="margin-top:10px"><button class="btn sec sm" id="cvAdd" type="button">+ Thêm mã mới</button><button class="btn" id="cvSave" type="button">Chuyển mã</button></div>
+      <div class="msg" id="cvMsg" role="status"></div>
+      <h3 style="margin:16px 0 8px;font-size:15px">Lịch sử chuyển mã</h3>
+      <div class="scroll"><table id="cvHist"></table></div>
     </div>
     <div class="card">
       <div class="row" style="justify-content:space-between;margin-bottom:12px">
@@ -413,12 +424,12 @@ input.qin.fx{border-color:var(--accent);background:var(--accent-soft)}
 "use strict";
 var KEY="so-kho-xuat-v1",VER=4;
 var TRANSIT="Kho trung chuyển",AOSEN="Ao Sen",DISPOSE="Hủy kiểm dịch",QMARKETS=["Hồng Kông","Hàn Quốc"];
-var MARKETS=["Trung Quốc","Nhật Bản","Hồng Kông","Hàn Quốc","Malaysia"];
+var MARKETS=["Trung Quốc","Nhật Bản","Hồng Kông","Hàn Quốc"];
 var GR=["A","B"];
 var DOMESTIC="Nội địa",ALLMK=MARKETS.concat([DOMESTIC]);
 /* ===== KẾT NỐI SUPABASE: dán 2 giá trị lấy ở Supabase > Project Settings > API (xem README) ===== */
-var SUPABASE_URL=window.SB_URL||"https://cuudwtsasxgbufbarfcg.supabase.co";
-var SUPABASE_ANON_KEY=window.SB_KEY||"sb_publishable_F5yilIb3vN0jsl2eQpIvlw_ZAnJ4emP";
+var SUPABASE_URL="https://cuudwtsasxgbufbarfcg.supabase.co";
+var SUPABASE_ANON_KEY="sb_publishable_F5yilIb3vN0jsl2eQpIvlw_ZAnJ4emP";
 var CLOUD=!!(SUPABASE_URL&&SUPABASE_ANON_KEY);
 var canEdit=true,sb=null,me=null,myRole="admin",remoteVer=0,saving=false,dirty=false,lastClean=0;
 var $=function(s){return document.querySelector(s)};
@@ -434,12 +445,13 @@ function pct(x,t){return t>0?(x/t*100).toFixed(1).replace(".",",")+"%":"-"}
 var S=null,dbDoc=null,saveTimer=null;
 
 /* ---------- state ---------- */
-function emptyState(){return{v:VER,sample:false,updated:0,seqLot:1,seqExp:1,seqHv:1,seqTr:1,items:{},lots:[],exports:[],harvests:[],transfers:[],mergePref:{},archive:[],whs:[]}}
+function emptyState(){return{v:VER,sample:false,updated:0,seqLot:1,seqExp:1,seqHv:1,seqTr:1,items:{},lots:[],exports:[],harvests:[],transfers:[],mergePref:{},archive:[],whs:[],convs:[],seqCv:1}}
 function normalize(st){
   st.items=st.items||{};
   if(st.names){Object.keys(st.names).forEach(function(k){if(!st.items[k])st.items[k]={name:st.names[k],market:MARKETS[0]}});delete st.names}
   st.harvests=st.harvests||[];st.transfers=st.transfers||[];st.mergePref=st.mergePref||{};st.archive=st.archive||[];
   st.lots=st.lots||[];st.exports=st.exports||[];
+  if(!Array.isArray(st.convs))st.convs=[];st.seqCv=st.seqCv||st.convs.length+1;
   if(Array.isArray(st.whs))st.whs=st.whs.filter(function(w){return w!==AOSEN&&w!==TRANSIT});
   if(!Array.isArray(st.whs)){st.whs=[];st.lots.forEach(function(l){if(l.wh&&l.wh!==TRANSIT&&st.whs.indexOf(l.wh)<0)st.whs.push(l.wh)})}
   st.seqHv=st.seqHv||st.harvests.length+1;st.seqTr=st.seqTr||st.transfers.length+1;
@@ -880,6 +892,48 @@ function addWh(){
   S.whs.push(w);persist();$("#whNew").value="";say("#whMsg","Đã thêm "+w+".","good");renderAll();
 }
 
+/* ---------- chuyển mã hàng ---------- */
+var CV=[{code:"",qty:"",name:"",market:""}];
+function cvRem(l){return positions()[l.id+"|"+l.wh]||0}
+function renderCv(){
+  var cur=$("#cvSrc").value,lots=S.lots.filter(function(l){return cvRem(l)>0}).sort(function(a,b){return a.item<b.item?-1:a.item>b.item?1:a.packDate<b.packDate?-1:a.packDate>b.packDate?1:0});
+  fillSelect($("#cvSrc"),'<option value="">Chọn lô (mã hàng · kho · ngày đóng gói · loại · còn lại)</option>'+lots.map(function(l){return'<option value="'+l.id+'">'+esc(l.item)+" · "+esc(l.wh)+" · đóng "+fmtD(l.packDate)+" · loại "+l.grade+" · còn "+fmtN(cvRem(l))+"</option>"}).join(""));
+  if(cur&&lots.some(function(l){return l.id===cur}))$("#cvSrc").value=cur;
+  $("#dlCv").innerHTML=allCodes().map(function(c){return'<option value="'+esc(c)+'">'+esc(nameOf(c))+"</option>"}).join("");
+  $("#cvLines").innerHTML=CV.map(function(r,i){
+    var known=!!S.items[r.code.trim()];
+    return'<div class="row" style="align-items:flex-end;margin-bottom:8px"><div style="flex:1;min-width:150px"><label>Mã hàng đúng</label><input list="dlCv" data-cvf="code" data-cvi="'+i+'" value="'+esc(r.code)+'" placeholder="Gõ mã hàng đúng" autocomplete="off"></div>'+
+      '<div style="width:130px"><label>Số lượng</label><input type="number" min="1" step="1" inputmode="numeric" data-cvf="qty" data-cvi="'+i+'" value="'+esc(r.qty)+'"></div>'+
+      (r.code.trim()?(known?'<div class="muted" style="align-self:center">'+esc(nameOf(r.code.trim()))+" · "+esc(marketOf(r.code.trim()))+"</div>":
+        '<div style="flex:1;min-width:150px"><label>Tên hàng (mã mới)</label><input data-cvf="name" data-cvi="'+i+'" value="'+esc(r.name)+'" autocomplete="off"></div><div style="width:150px"><label>Thị trường</label><select data-cvf="market" data-cvi="'+i+'"><option value="">Chọn</option>'+ALLMK.map(function(m){return"<option"+(r.market===m?" selected":"")+">"+m+"</option>"}).join("")+"</select></div>"):"")+
+      (CV.length>1?'<button class="btn danger sm" type="button" data-cvrm="'+i+'">Bỏ</button>':"")+"</div>";
+  }).join("");
+  $("#cvHist").innerHTML=S.convs.length?"<tr><th>Ngày</th><th>Số</th><th>Mã cũ</th><th>Kho</th><th>Ngày đóng gói</th><th>Loại</th><th class='n'>Số lượng</th><th>Chuyển sang mã</th></tr>"+S.convs.slice().reverse().map(function(c){
+    return"<tr><td>"+fmtD(c.date)+'</td><td class="mono">'+esc(c.id)+"</td><td><strong>"+esc(c.from)+"</strong></td><td>"+esc(c.wh)+"</td><td>"+fmtD(c.packDate)+"</td><td>"+esc(c.grade)+'</td><td class="n">'+fmtN(c.total)+"</td><td>"+c.to.map(function(x){return esc(x.code)+" "+fmtN(x.qty)}).join(", ")+"</td></tr>";
+  }).join(""):'<tr><td class="empty">Chưa có lần chuyển mã nào.</td></tr>';
+}
+function saveConv(){
+  if(!needEdit())return;var L=lotMap()[$("#cvSrc").value],msg="#cvMsg";
+  if(!L)return say(msg,"Chọn lô cần chuyển mã.","err");
+  var rem=cvRem(L),ts=CV.map(function(r){return{code:r.code.trim(),qty:Math.floor(+r.qty),name:r.name.trim(),market:r.market}}).filter(function(r){return r.code&&r.qty>0});
+  if(!ts.length)return say(msg,"Nhập mã hàng đúng và số lượng chuyển.","err");
+  var sum=0,i;for(i=0;i<ts.length;i++){
+    if(ts[i].code===L.item)return say(msg,"Mã mới trùng mã cũ ("+L.item+").","err");
+    if(!S.items[ts[i].code]&&(!ts[i].name||ALLMK.indexOf(ts[i].market)<0))return say(msg,"Mã "+ts[i].code+" chưa có, hãy nhập tên hàng và chọn thị trường.","err");
+    sum+=ts[i].qty;
+  }
+  if(sum>rem)return say(msg,"Chỉ còn "+fmtN(rem)+" ở "+L.wh+" (số chuyển "+fmtN(sum)+"). Phần đã xuất hoặc đã điều chuyển đi thì không chuyển mã được.","err");
+  ts.forEach(function(t){
+    if(!S.items[t.code])S.items[t.code]={name:t.name,market:t.market,grade:L.grade};
+    var same=S.lots.filter(function(x){return x.id!==L.id&&x.item===t.code&&x.grade===L.grade&&x.wh===L.wh&&x.packDate===L.packDate&&x.dateIn===L.dateIn})[0];
+    if(same)same.qty+=t.qty;else addLotTo(S,{dateIn:L.dateIn,item:t.code,grade:L.grade,wh:L.wh,packDate:L.packDate,qty:t.qty});
+  });
+  L.qty-=sum;if(L.qty<=0&&!lotUsed(L.id))S.lots=S.lots.filter(function(x){return x.id!==L.id});
+  var seq=S.seqCv++;S.convs.push({id:"CM"+pad(seq),date:todayISO(),from:L.item,wh:L.wh,packDate:L.packDate,grade:L.grade,total:sum,to:ts.map(function(t){return{code:t.code,qty:t.qty}})});
+  persist();CV=[{code:"",qty:"",name:"",market:""}];
+  say(msg,"Đã chuyển "+fmtN(sum)+" từ "+L.item+" sang "+ts.map(function(t){return t.code+" "+fmtN(t.qty)}).join(", ")+" ("+L.wh+").","good");renderAll();
+}
+
 /* ---------- TRUNG CHUYỂN ---------- */
 function renderTransferForm(){
   var d0=$("#tDir").value,ws=khoDong();if(d0==="in"||d0==="out")ws=ws.concat([AOSEN]);
@@ -1173,12 +1227,13 @@ function htmlDoc(title,body){
 
 function renderAll(){
   $("#sampleBanner").hidden=!(S.sample&&!CLOUD&&canEdit);
-  renderLists();renderMarketOpts();["x","d"].forEach(function(c){resetLinesForMarket(c);renderLines(c);renderPreview(c)});renderNMarket();renderHWh();renderWhList();renderLots();renderHarvests();
+  renderLists();renderMarketOpts();["x","d"].forEach(function(c){resetLinesForMarket(c);renderLines(c);renderPreview(c)});renderNMarket();renderHWh();renderWhList();renderCv();renderLots();renderHarvests();
   renderTransferForm();renderTPreview();renderTransit();renderStock();renderExports("x");renderExports("d");renderReport();
 }
 
 /* ---------- sự kiện ---------- */
 document.addEventListener("input",function(ev){
+  if(ev.target&&ev.target.dataset&&ev.target.dataset.cvf){CV[+ev.target.dataset.cvi][ev.target.dataset.cvf]=ev.target.value;return}
   if(ev.target&&ev.target.id==="stkSearch"){renderStock();return}
   var t=ev.target;
   if(t.dataset&&t.dataset.f==="qty"){var qc=t.dataset.c;DR[qc][+t.dataset.i].qty=t.value;DR[qc][+t.dataset.i].ov={};renderPreview(qc);say("#"+qc+"Msg","")}
@@ -1190,6 +1245,8 @@ document.addEventListener("input",function(ev){
 });
 document.addEventListener("change",function(ev){
   var t=ev.target;
+  if(t.id==="cvSrc"){var sl=lotMap()[t.value];if(sl&&!CV[0].qty)CV[0].qty=String(cvRem(sl));setTimeout(renderCv,0);return}
+  if(t.dataset&&t.dataset.cvf){CV[+t.dataset.cvi][t.dataset.cvf]=t.value;setTimeout(renderCv,0);return}
   if(t.dataset&&t.dataset.mi!==undefined){
     var mc=t.dataset.c,ml=DR[mc][+t.dataset.mi];ml.all=ml.all||[];
     if(t.dataset.allk!==undefined){var ak=t.dataset.allk,ai=ml.all.indexOf(ak);if(t.checked&&ai<0)ml.all.push(ak);if(!t.checked&&ai>=0)ml.all.splice(ai,1)}
@@ -1221,6 +1278,7 @@ document.addEventListener("click",function(ev){
   var t=ev.target.closest("button,tr.pick");if(!t)return;
   if(!canEdit&&(t.dataset.edit||t.dataset.del||t.dataset.hedit||t.dataset.hdel||t.dataset.tdel||t.dataset.allwh!==undefined||t.dataset.rm!==undefined||t.dataset.resetov!==undefined||t.dataset.trm!==undefined||t.dataset.act==="pdel"))return;
   if(t.dataset.whdel&&canEdit&&!whUsed(t.dataset.whdel)){S.whs=S.whs.filter(function(w){return w!==t.dataset.whdel});persist();renderAll();return}
+  if(t.dataset.cvrm!==undefined){CV.splice(+t.dataset.cvrm,1);if(!CV.length)CV.push({code:"",qty:"",name:"",market:""});renderCv();return}
   if(t.dataset.stk){STK=t.dataset.stk;renderStock();return}
   if(t.dataset.resetov!==undefined){var rv=t.dataset.c;DR[rv][+t.dataset.resetov].ov={};renderPreview(rv);return}
   if(t.dataset.trm!==undefined){TL.splice(+t.dataset.trm,1);if(!TL.length)TL.push({code:"",grade:"A",qty:""});renderTLines();renderTPreview();return}
@@ -1294,6 +1352,8 @@ document.addEventListener("keydown",function(ev){if(ev.key==="Enter"&&ev.target.
   $("#"+c+"Save").addEventListener("click",function(){saveExport(c)});
 });
 $("#nSave").addEventListener("click",saveLot);
+$("#cvAdd").addEventListener("click",function(){CV.push({code:"",qty:"",name:"",market:""});renderCv()});
+$("#cvSave").addEventListener("click",saveConv);
 $("#whAdd").addEventListener("click",addWh);
 $("#whNew").addEventListener("keydown",function(ev){if(ev.key==="Enter")addWh()});
 $("#nCancel").addEventListener("click",function(){resetLotForm();say("#nMsg","")});
